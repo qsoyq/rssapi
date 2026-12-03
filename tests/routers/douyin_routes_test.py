@@ -49,6 +49,54 @@ def post(index: int, *, hashtag: str = "示例话题", timestamp: int = 1_700_00
     }
 
 
+def test_user_media_falls_back_to_nested_gallery_and_keeps_motion() -> None:
+    entry = post(1)
+    entry.pop("item_title")
+    entry["video_tag"] = None
+    entry["images"] = [None, {"url_list": ["not a URL"]}]
+    entry["image_post_info"] = {
+        "images": [
+            {
+                "url_list": ["//cdn.example/still.jpg?x=1&y=2"],
+                "video": {"play_addr_h264": {"url_list": ["https://cdn.example/motion.webm?x=1&y=2"]}},
+            }
+        ]
+    }
+
+    item = to_feeds("creator", {"aweme_list": [entry]})[0]
+
+    assert item.title == "示例话题"
+    assert item.content_html is not None
+    assert item.attachments is not None
+    assert '<img src="https://cdn.example/still.jpg?x=1&amp;y=2">' in item.content_html
+    assert 'poster="https://cdn.example/still.jpg?x=1&amp;y=2"' in item.content_html
+    assert " autoplay" not in item.content_html
+    assert [(media.url, media.mime_type) for media in item.attachments] == [
+        ("https://cdn.example/1.mp4", "video/mp4"),
+        ("https://cdn.example/motion.webm?x=1&y=2", "video/webm"),
+    ]
+
+
+def test_user_media_preserves_cover_when_gallery_has_no_main_video() -> None:
+    entry = post(1)
+    entry["video"].pop("bit_rate")
+    entry["images"] = [{"url_list": ["https://cdn.example/still.jpg"]}]
+
+    item = to_feeds("creator", {"aweme_list": [entry]})[0]
+
+    assert item.content_html == '<img src="https://cdn.example/1.jpg"><br><img src="https://cdn.example/still.jpg">'
+    assert item.attachments is None
+
+
+def test_user_media_does_not_disable_autoplay_for_unusable_gallery() -> None:
+    entry = post(1)
+    entry["images"] = [{"url_list": []}]
+
+    item = to_feeds("creator", {"aweme_list": [entry]})[0]
+
+    assert item.content_html and " autoplay" in item.content_html
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     app = FastAPI()
@@ -60,6 +108,60 @@ def client() -> Iterator[TestClient]:
         yield client
     user_feeds_cache.clear()
     topic_feeds_cache.clear()
+
+
+def test_user_feed_keeps_original_still_and_motion_without_gallery_soundtrack(client: TestClient) -> None:
+    entry = post(1)
+    still = "https://cdn.example/still.webp?x=1&y=2"
+    motion = "https://cdn.example/clip?x=1&y=2"
+    entry["video"] = {
+        "duration": 0,
+        "cover": {"url_list": ["https://cdn.example/cover.jpg"]},
+        "play_addr": {"url_list": ["https://cdn.example/music.mp3?x=1"]},
+    }
+    entry["images"] = [
+        {
+            "url_list": [still],
+            "live_photo_type": 1,
+            "video": {
+                "bit_rate": [{"play_addr": {"url_list": ["https://cdn.example/non-h264"]}}],
+                "play_addr_h264": {"url_list": [motion]},
+            },
+        }
+    ]
+    user_feeds_cache[hashkey("creator", "sessionid_ss=legacy-session")] = to_feeds("creator", {"aweme_list": [entry]})
+
+    response = client.get("/api/rss/douyin/user/creator/legacy-session")
+
+    assert response.status_code == 200
+    (item,) = response.json()["items"]
+    assert item["id"] == "douyin.user.creator.1"
+    assert item["url"] == "https://www.douyin.com/video/1"
+    html = item["content_html"]
+    safe_still = "https://cdn.example/still.webp?x=1&amp;y=2"
+    assert html.count("<img ") == 1
+    assert html.index(f'<img src="{safe_still}">') < html.index("<video controls")
+    assert f'poster="{safe_still}"' in html
+    assert 'src="https://cdn.example/clip?x=1&amp;y=2"' in html
+    assert " autoplay" not in html
+    assert "music.mp3" not in html and "cover.jpg" not in html
+    (attachment,) = item["attachments"]
+    assert attachment["url"] == motion
+    assert attachment["mime_type"] == "video/mp4"
+
+
+def test_user_video_accepts_direct_video_after_malformed_bitrates() -> None:
+    entry = post(1)
+    entry["video"] = {
+        "duration": 5000,
+        "bit_rate": [None, {"play_addr": {"url_list": ["javascript:alert(1)", "https://cdn.example/audio.m4a"]}}],
+        "play_addr": {"url_list": ["https://cdn.example/video.mp4"]},
+    }
+
+    (item,) = to_feeds("creator", {"aweme_list": [entry]})
+
+    assert item.content_html and 'src="https://cdn.example/video.mp4"' in item.content_html
+    assert item.attachments and item.attachments[0].url == "https://cdn.example/video.mp4"
 
 
 def test_legacy_path_keeps_auth_ids_url_and_response(client: TestClient) -> None:

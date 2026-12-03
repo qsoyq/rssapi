@@ -23,7 +23,13 @@ from rssapi.core.settings import AppSettings, settings
 from rssapi.utils.cache import RandomTTLCache
 from rssapi.utils.playwright import logger as playwright_logger
 from rssapi.utils.playwright_capacity import PlaywrightCapacityError
-from rssapi.utils.rss.douyin import AccessHistory, DouyinPlaywright, TimeoutException, to_feeds
+from rssapi.utils.rss.douyin import (
+    AccessHistory,
+    DouyinPlaywright,
+    TimeoutException,
+    to_feeds,
+    user_feed_timeout,
+)
 from rssapi.utils.urls import public_request_url
 
 rss_douyin_user_semaphore = asyncio.locks.Semaphore(AppSettings().rss_douyin_user_semaphore)
@@ -140,7 +146,7 @@ async def _get_douyin_user_videos(
     if sessionid_ss is not None:
         cookie = f"sessionid_ss={sessionid_ss}" if sessionid_ss else None
     try:
-        async with asyncio.timeout(timeout):
+        async with user_feed_timeout(timeout):
             items = await get_feeds_by_cache(username, cookie) if use_cache else await get_feeds(username, cookie)
     except PlaywrightCapacityError as exc:
         raise HTTPException(

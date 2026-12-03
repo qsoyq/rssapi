@@ -285,6 +285,9 @@ curl 'http://localhost:8000/api/rss/douyin/topic/示例话题?max_posts=15' \
 旧地址 `/api/rss/douyin/user/<用户主页ID>/<sessionid_ss>` 保持兼容，始终使用路径凭据，query/header
 不覆盖其 session ID。旧响应、条目 ID 和自动抓取历史保持原样；新入口的 `feed_url` 移除 `cookies`。
 
+用户作品的实况图会在同一条订阅中保留原图和可播放短片，并将短片列入 JSON Feed 附件。
+作品列表明确标记为实况图、但缺少短片时，接口会限时补查单条详情；补查失败仍返回原图。
+
 话题接口使用无头浏览器初始化登录态，再通过 HTTPX 直接请求搜索 API，无需操作搜索页。
 传入的 Cookie 含非空 `sessionid_ss` 时，话题客户端仅导入该登录凭据，由新浏览器生成运行时 Cookie，
 避免完整 Cookie 中的旧指纹触发初始化验证；不含该凭据时仍按原方式导入。

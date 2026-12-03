@@ -99,7 +99,7 @@ class AsyncPlaywright(ABC):
                     logger.debug(f"{self.__class__.__name__} wait for: {self.url}")
                     result = await self.fut
                     logger.debug(f"{self.__class__.__name__} fetch result done, {self.url}")
-                    return result
+                    return await self.prepare_result(page, result)
                 except PlaywrightCapacityError:
                     raise
                 except Exception as e:
@@ -127,6 +127,9 @@ class AsyncPlaywright(ABC):
         if last_exc is None:
             raise RuntimeError(f"{self.__class__.__name__} exhausted retries without an error")
         raise last_exc
+
+    async def prepare_result(self, page: async_api.Page, result: str | dict) -> str | dict:
+        return result
 
     @staticmethod
     def _is_retryable(exc: Exception) -> bool:
