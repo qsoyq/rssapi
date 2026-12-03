@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from rssapi.applications.douyin.router import get_feeds_by_cache
 from rssapi.core.settings import AppSettings, settings
 from rssapi.utils.nga import NgaToolkit  # type:ignore
-from rssapi.utils.rss.douyin import AccessHistory
+from rssapi.utils.rss.douyin import AccessHistory, user_feed_timeout
 
 logger = logging.getLogger(__file__)
 
@@ -50,7 +50,7 @@ async def startup_event(app: FastAPI):
                     t0 = time.monotonic()
                     logger.debug(f"[rss_douyin_user_auto_fetch] start {task.username}")
                     try:
-                        async with asyncio.timeout(timeout):
+                        async with user_feed_timeout(timeout):
                             await get_feeds_by_cache(task.username, task.cookie)
                     except TimeoutError:
                         logger.debug(f"[rss_douyin_user_auto_fetch] timeout with {task.username}")
